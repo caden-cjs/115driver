@@ -2,8 +2,13 @@ package driver
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net"
+	"net/http"
 	"strconv"
 	"strings"
 	"unicode"
@@ -42,8 +47,15 @@ func (c *Pan115Client) GetSharePage(ctx context.Context, code, password, dirID s
 		return nil, errSharePage
 	}
 	resp, err := c.shareSnapRequest(UA115Browser, code, password, dirID, QueryOffset(offset), QueryLimit(limit)).SetContext(ctx).Get(ApiShareSnap)
-	if err != nil || !resp.IsSuccess() {
-		return nil, errors.New("share request failed")
+	// On redirect the HTTP client can return both a response and an error.
+	if resp != nil && resp.StatusCode() >= 300 && resp.StatusCode() <= 599 {
+		return nil, shareHTTPError(resp.StatusCode())
+	}
+	if err != nil {
+		return nil, shareTransportError(err)
+	}
+	if resp == nil || !resp.IsSuccess() {
+		return nil, errors.New("share request failed: no valid HTTP response")
 	}
 	var snap struct {
 		Error string `json:"error"`
@@ -62,7 +74,7 @@ func (c *Pan115Client) GetSharePage(ctx context.Context, code, password, dirID s
 		} `json:"data"`
 	}
 	if json.Unmarshal(resp.Body(), &snap) != nil {
-		return nil, errSharePage
+		return nil, errors.New("share response format not recognized")
 	}
 	if !snap.State || snap.Error != "" {
 		return nil, errors.New("share unavailable: check link, passcode and anonymous access")
@@ -113,4 +125,47 @@ func (c *Pan115Client) GetSharePage(ctx context.Context, code, password, dirID s
 		p.Items = append(p.Items, ShareEntry{FileID: id, ParentID: dirID, Name: r.Name, IsDir: dir, Size: size})
 	}
 	return p, nil
+}
+
+// Classify without returning the transport error, which may include the
+// complete request URL and passcode, or the HTTP response body.
+func shareTransportError(err error) error {
+	var dns *net.DNSError
+	var timeout net.Error
+	var tlsVerification *tls.CertificateVerificationError
+	var certAuthority x509.UnknownAuthorityError
+	var certHostname x509.HostnameError
+	var certInvalid x509.CertificateInvalidError
+	var tlsHeader tls.RecordHeaderError
+	switch {
+	case errors.Is(err, context.Canceled):
+		return errors.New("share request canceled")
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &timeout) && timeout.Timeout():
+		return errors.New("share request timed out")
+	case errors.As(err, &dns):
+		return errors.New("share request failed: DNS lookup")
+	case errors.As(err, &tlsVerification), errors.As(err, &certAuthority), errors.As(err, &certHostname), errors.As(err, &certInvalid), errors.As(err, &tlsHeader):
+		return errors.New("share request failed: TLS connection")
+	default:
+		return errors.New("share request failed: connection or response read error")
+	}
+}
+
+func shareHTTPError(status int) error {
+	reason := "unexpected HTTP response"
+	switch {
+	case status >= 300 && status <= 399:
+		reason = "redirect not followed"
+	case status == http.StatusUnauthorized || status == http.StatusForbidden:
+		reason = "anonymous request not authorized or blocked"
+	case status == http.StatusMethodNotAllowed:
+		reason = "share endpoint did not accept the request method"
+	case status == http.StatusNotFound:
+		reason = "share listing endpoint did not return a resource"
+	case status == http.StatusTooManyRequests:
+		reason = "request rate limited"
+	case status >= 500:
+		reason = "upstream server error"
+	}
+	return fmt.Errorf("share request failed: HTTP %d (%s)", status, reason)
 }

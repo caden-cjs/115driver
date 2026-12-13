@@ -250,6 +250,10 @@ name. For duplicate names, use the ID. No absolute paths or dot segments.
   (use a lossless integer decoder); absent directory sizes default to zero.
 - Nonzero exit codes indicate failure; do not interpret an error as an
   empty listing. This envelope is not the legacy Python CLI's bare array.
+- Errors distinguish network/DNS/TLS/timeouts, HTTP status, and a rejected
+  share result. HTTP 401/403 does not establish that a passcode is wrong.
+  The output does not include the original transport error, response body,
+  redirect target, share link or passcode.
 
 ### Commands
 

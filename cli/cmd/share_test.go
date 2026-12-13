@@ -2,9 +2,11 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -51,6 +53,18 @@ func (fixture snapTransport) RoundTrip(r *http.Request) (*http.Response, error) 
 		body = `{"state":true,"data":{"count":0,"list":[]}}`
 	case "network":
 		return nil, fmt.Errorf("refused %s", r.URL)
+	case "dns":
+		return nil, &net.DNSError{Err: "not found", Name: r.URL.String(), IsNotFound: true}
+	case "timeout":
+		return nil, fmt.Errorf("%s: %w", r.URL, context.DeadlineExceeded)
+	case "forbidden":
+		status, body = 403, "secretLink p4ss"
+	case "not-found":
+		status, body = 404, "secretLink p4ss"
+	case "method":
+		status, body = 405, "secretLink p4ss"
+	case "limited":
+		status, body = 429, "secretLink p4ss"
 	}
 	return &http.Response{StatusCode: status, Header: headers, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 }
@@ -87,9 +101,20 @@ func TestShareCLI(t *testing.T) {
 			Code    int
 			Error   string
 		}
+		expected := map[string]string{
+			"network":   "connection or response read error",
+			"dns":       "DNS lookup",
+			"timeout":   "timed out",
+			"redirect":  "HTTP 302",
+			"forbidden": "HTTP 403",
+			"not-found": "HTTP 404",
+			"limited":   "HTTP 429",
+			"method":    "HTTP 405",
+			"non-json":  "response format not recognized",
+		}[fixture]
 		if cmd.ProcessState.ExitCode() != code || stderr.Len() > 0 ||
 			bytes.Contains(out, []byte("p4ss")) || bytes.Contains(out, []byte("secretLink")) ||
-			json.Unmarshal(out, &env) != nil || env.Success != (code == 0) || env.Code != code || (code != 0 && env.Error == "") {
+			json.Unmarshal(out, &env) != nil || env.Success != (code == 0) || env.Code != code || (code != 0 && env.Error == "") || !strings.Contains(env.Error, expected) {
 			t.Fatalf("unexpected exit/output: %v %s %s", cmd.ProcessState, out, stderr.String())
 		}
 		return env.Data
@@ -109,7 +134,7 @@ func TestShareCLI(t *testing.T) {
 	run(t, "duplicate", 1, url, "--path", "剧集")
 	run(t, "traverse", 3, url, "--path", "missing")
 	for _, fixture := range []string{
-		"network", "redirect",
+		"network", "dns", "timeout", "redirect", "forbidden", "not-found", "method", "limited", "non-json",
 		`{"state":false,"error":"p4ss"}`,
 		`{"state":true,"error":"secretLink","data":{"count":0,"list":[]}}`,
 		`{"state":true,"data":{"count":1,"list":[]}}`,
