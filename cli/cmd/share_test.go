@@ -24,7 +24,10 @@ func (fixture snapTransport) RoundTrip(r *http.Request) (*http.Response, error) 
 	if fixture == "public" {
 		pass = ""
 	}
-	if r.Method != "GET" || r.URL.Scheme+"://"+r.URL.Host+r.URL.Path != driver.ApiShareSnap || q.Get("share_code") != "secretLink" || q.Get("receive_code") != pass || r.Header.Get("Cookie") != "" {
+	if r.Method != "GET" || r.URL.Scheme+"://"+r.URL.Host+r.URL.Path != "https://webapi.115.com/share/snap" ||
+		len(q) != 5 || len(q["receive_code"]) != 1 || q.Get("cid") == "" || q.Get("offset") == "" || q.Get("limit") == "" ||
+		q.Get("share_code") != "secretLink" || q.Get("receive_code") != pass ||
+		r.Header.Get("Cookie") != "" || r.Header.Get("Referer") != "" || r.Header.Get("Authorization") != "" {
 		panic("unexpected endpoint, redirect, credentials or share parameters")
 	}
 	status := 200
@@ -50,6 +53,9 @@ func (fixture snapTransport) RoundTrip(r *http.Request) (*http.Response, error) 
 		status = 302
 		headers.Set("Location", "https://example.invalid/")
 	case "public":
+		if q.Get("cid") != "0" || q.Get("limit") != "20" || q.Get("offset") != "0" {
+			panic("unexpected root page query")
+		}
 		body = `{"state":true,"data":{"count":0,"list":[]}}`
 	case "network":
 		return nil, fmt.Errorf("refused %s", r.URL)

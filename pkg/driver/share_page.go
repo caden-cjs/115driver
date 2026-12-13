@@ -36,9 +36,9 @@ type ShareEntry struct {
 
 var errSharePage = errors.New("invalid or incomplete share page")
 
-// GetSharePage performs a single read using the same endpoint and headers
-// as GetShareSnapWithUA. Never propagate a URL, response body or referer
-// in the returned error; all three may contain credentials.
+// GetSharePage uses the share listing endpoint directly, without the
+// legacy CDN route or a passcode-bearing Referer. Never propagate the
+// request URL or response body in errors; both may contain credentials.
 func (c *Pan115Client) GetSharePage(ctx context.Context, code, password, dirID string, offset, limit int) (*SharePage, error) {
 	if isCalledByAlistV3() {
 		return nil, ErrorNotSupportAlist
@@ -46,7 +46,14 @@ func (c *Pan115Client) GetSharePage(ctx context.Context, code, password, dirID s
 	if offset < 0 || limit < 1 {
 		return nil, errSharePage
 	}
-	resp, err := c.shareSnapRequest(UA115Browser, code, password, dirID, QueryOffset(offset), QueryLimit(limit)).SetContext(ctx).Get(ApiShareSnap)
+	resp, err := c.NewRequest().SetContext(ctx).
+		SetQueryParams(map[string]string{
+			"share_code":   code,
+			"receive_code": password,
+			"cid":          dirID,
+			"offset":       strconv.Itoa(offset),
+			"limit":        strconv.Itoa(limit),
+		}).Get("https://webapi.115.com/share/snap")
 	// On redirect the HTTP client can return both a response and an error.
 	if resp != nil && resp.StatusCode() >= 300 && resp.StatusCode() <= 599 {
 		return nil, shareHTTPError(resp.StatusCode())

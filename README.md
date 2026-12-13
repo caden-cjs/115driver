@@ -227,7 +227,7 @@ passcode out of the URL and command arguments. Example (Bash):
 The link itself is visible in shell history and process arguments. Treat
 the share code as sensitive. The CLI rejects debug and account options,
 does not follow redirects, and only sends the share request to
-`https://115cdn.com/webapi/share/snap`. Passcodes are alphanumeric (up to
+`https://webapi.115.com/share/snap`. Passcodes are alphanumeric (up to
 32 characters). There is no automatic authenticated fallback.
 
 Omit both selectors for the root (`"0"`). Use either `--dir-id` with a
