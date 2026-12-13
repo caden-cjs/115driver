@@ -3,6 +3,8 @@ package driver
 import (
 	"fmt"
 	"strconv"
+
+	"github.com/go-resty/resty/v2"
 )
 
 type Query func(query *map[string]string)
@@ -27,6 +29,16 @@ func (c *Pan115Client) GetShareSnapWithUA(ua, shareCode, receiveCode, dirID stri
 		return nil, ErrorNotSupportAlist
 	}
 	result := ShareSnapResp{}
+	req := c.shareSnapRequest(ua, shareCode, receiveCode, dirID, Queries...).SetResult(&result)
+	resp, err := req.Get(ApiShareSnap)
+	if err := CheckErr(err, &result, resp); err != nil {
+		return nil, err
+	}
+
+	return &result, nil
+}
+
+func (c *Pan115Client) shareSnapRequest(ua, shareCode, receiveCode, dirID string, Queries ...Query) *resty.Request {
 	query := map[string]string{
 		"share_code":   shareCode,
 		"receive_code": receiveCode,
@@ -41,18 +53,11 @@ func (c *Pan115Client) GetShareSnapWithUA(ua, shareCode, receiveCode, dirID stri
 		q(&query)
 	}
 
-	req := c.NewRequest().
+	return c.NewRequest().
 		SetQueryParams(query).
 		SetHeader("referer", BuildShareReferer(shareCode, receiveCode)).
 		SetHeader("User-Agent", ua).
-		ForceContentType("application/json;charset=UTF-8").
-		SetResult(&result)
-	resp, err := req.Get(ApiShareSnap)
-	if err := CheckErr(err, &result, resp); err != nil {
-		return nil, err
-	}
-
-	return &result, nil
+		ForceContentType("application/json;charset=UTF-8")
 }
 
 func BuildShareReferer(shareCode, receiveCode string) string {

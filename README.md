@@ -207,6 +207,50 @@ Credentials are stored in `~/.115driver/config.toml` and support multiple profil
 
 Additional env vars: `DRIVER115_CONFIG` (config path), `DRIVER115_PROFILE` (profile name).
 
+### Read-only share listing
+
+`share list` inspects one directory page. It **never** logs in, uses saved
+cookies, saves files to your drive, or downloads their contents. Only shares
+that allow anonymous listing are supported. Supply a canonical HTTPS link
+on `115.com` or `115cdn.com` with no query or fragment. Keep the optional
+passcode out of the URL and command arguments. Example (Bash):
+
+```bash
+115driver share list https://115.com/s/CODE --json
+(
+  read -rs -p 'Share passcode: ' DRIVER115_SHARE_PASSWORD; echo >&2
+  export DRIVER115_SHARE_PASSWORD
+  115driver share list https://115.com/s/CODE --path 'Season 1/Extras' --limit 50 --json
+)
+```
+
+The link itself is visible in shell history and process arguments. Treat
+the share code as sensitive. The CLI rejects debug and account options,
+does not follow redirects, and only sends the share request to
+`https://115cdn.com/webapi/share/snap`. Passcodes are alphanumeric (up to
+32 characters). There is no automatic authenticated fallback.
+
+Omit both selectors for the root (`"0"`). Use either `--dir-id` with a
+decimal directory ID or `--path` with a relative, slash-separated path.
+Path lookup checks all pages at each level for an exact, unique directory
+name. For duplicate names, use the ID. No absolute paths or dot segments.
+
+`--json` emits one standard CLI envelope. Example with `--limit 1`:
+
+```json
+{"success":true,"code":0,"data":{"dir_id":"0","offset":0,"limit":1,"total":2,"next_offset":1,"items":[{"file_id":"123","parent_id":"0","name":"Season 1","is_dir":true,"size":0}]}}
+```
+
+- Repeat the same link and credentials with `--dir-id 0 --offset 1` for the
+  next page in this example. Use `--dir-id 123` to open the listed directory.
+  The limit defaults to 20 (1–500). Offsets are zero-based. Follow
+  `next_offset` until it is `null`, even after a short page.
+- IDs are decimal strings. `parent_id` is the directory listed within the
+  share, not the owner's private parent. File sizes are integer bytes
+  (use a lossless integer decoder); absent directory sizes default to zero.
+- Nonzero exit codes indicate failure; do not interpret an error as an
+  empty listing. This envelope is not the legacy Python CLI's bare array.
+
 ### Commands
 
 ```bash
