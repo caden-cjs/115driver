@@ -35,7 +35,7 @@ var newShareClient = func() *driver.Pan115Client { return driver.New() }
 func init() {
 	var path, id string
 	var offset, limit int
-	share := &cobra.Command{Use: "share", Short: "Inspect shared links"}
+	share := &cobra.Command{Use: "share", Short: "Inspect shared links or save selected files"}
 	list := &cobra.Command{
 		Use: "list URL", Short: "List one page of an anonymous 115 share (passcode: DRIVER115_SHARE_PASSWORD)",
 		Args: cobra.ExactArgs(1),
@@ -103,7 +103,7 @@ func init() {
 	list.MarkFlagsMutuallyExclusive("dir-id", "path")
 	list.Flags().IntVar(&offset, "offset", 0, "Zero-based offset")
 	list.Flags().IntVar(&limit, "limit", 20, "Page size (1-500)")
-	share.AddCommand(list)
+	share.AddCommand(list, newShareSaveCommand())
 	rootCmd.AddCommand(share)
 }
 

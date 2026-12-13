@@ -255,6 +255,47 @@ name. For duplicate names, use the ID. No absolute paths or dot segments.
   The output does not include the original transport error, response body,
   redirect target, share link or passcode.
 
+### Save selected share files (writes to your account)
+
+`share save` submits one authenticated request for exactly the specified
+files. Unlike `share list`, it **writes** to an existing directory in
+your drive. Inspect the source and destination first. Supply
+`DRIVER115_COOKIE` securely in the environment (UID, CID, SEID and optional
+KID), and `DRIVER115_SHARE_PASSWORD` if required. Saved login profiles,
+account flags and debug output are not used. Use the same canonical link
+format as for `share list`.
+
+```bash
+# Example: one selected file in the share root and one in folder 70.
+# Replace the link and every ID with the ones you reviewed before executing.
+115driver share save https://115.com/s/CODE \
+  --source-dir-id 0 --source-dir-id 70 \
+  --file-id 21 --file-id 22 --to-dir-id 90 --json
+```
+
+- Use one `--file-id` per selected regular file, one `--source-dir-id` per
+  distinct immediate parent (default: only the share root, 0), and one
+  nonzero `--to-dir-id`. IDs must be unique within each group. There is no
+  recursive transfer, destination creation or implicit root destination.
+- Before submitting, the command checks the direct anonymous share listings,
+  verifies the account at `my.115.com`, and checks the destination listing
+  at `webapi.115.com`. Missing or ambiguous IDs, duplicate selected names,
+  and existing destination names stop the transfer. These checks cannot
+  prevent concurrent changes. Limits: 500 file IDs, 500 source IDs,
+  20,000 total source entries and 20,000 destination entries.
+- A successful POST to `https://webapi.115.com/share/receive` acknowledges
+  submission only. IDs in the receipt are the **source IDs**, not the IDs
+  of the saved copies. Check the destination separately before relying on
+  completion. There is no automatic retry, fallback, or redirect.
+- Exit 5 indicates invalid selection arguments, 2 missing or unverified
+  credentials, 1 a failed preflight or explicit rejection, and 4 an
+  **unknown submission outcome**. On a lost or ambiguous acknowledgement,
+  check the destination before considering any manual retry.
+
+```json
+{"success":true,"code":0,"data":{"accepted":true,"file_ids":["21","22"],"to_dir_id":"90","completed":false,"verified":false}}
+```
+
 ### Commands
 
 ```bash
